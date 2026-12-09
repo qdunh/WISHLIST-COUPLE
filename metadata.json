@@ -1,0 +1,6 @@
+{
+  "name": "Đôi Mình — Couple Wishlist",
+  "description": "Ứng dụng wishlist dành cho các cặp đôi với phong cách lãng mạn, tối giản và đồng bộ qua mã tham gia (join code).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

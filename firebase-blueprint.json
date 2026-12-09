@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile linking an authenticated user to their active couple join code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "coupleCode": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{0,6}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "coupleCode", "updatedAt"]
+    },
+    "CoupleSpace": {
+      "title": "CoupleSpace",
+      "description": "A shared wishlist space for two partners joined via a unique 6-character join code.",
+      "type": "object",
+      "properties": {
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "partner1Id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partner1Name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "partner1Avatar": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "partner2Id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partner2Name": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "partner2Avatar": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "anniversaryDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "joinCode",
+        "title",
+        "partner1Id",
+        "partner1Name",
+        "partner1Avatar",
+        "partner2Id",
+        "partner2Name",
+        "partner2Avatar",
+        "anniversaryDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WishItem": {
+      "title": "WishItem",
+      "description": "An individual wishlist item inside a couple space.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "category": {
+          "type": "string",
+          "enum": ["gift", "date", "travel", "home", "dream"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["gentle", "soon", "dream"]
+        },
+        "priceEstimate": {
+          "type": "number"
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "imageKey": {
+          "type": "string",
+          "enum": ["none", "custom", "morning", "picnic", "coastal", "ceramic"]
+        },
+        "customImageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://.*"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reserved", "fulfilled"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "reservedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reservedByName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "isSecretSurprise": {
+          "type": "boolean"
+        },
+        "lovedBy": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "coupleId",
+        "title",
+        "note",
+        "category",
+        "priority",
+        "priceEstimate",
+        "link",
+        "imageKey",
+        "customImageUrl",
+        "status",
+        "createdBy",
+        "createdByName",
+        "reservedBy",
+        "reservedByName",
+        "isSecretSurprise",
+        "lovedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user document storing the user's display name and paired couple join code."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/CoupleSpace" },
+      "description": "Couple wishlist space keyed by its 6-character alphanumeric join code."
+    },
+    "/couples/{coupleId}/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/WishItem" },
+      "description": "Shared wishlist items belonging to a couple space."
+    }
+  }
+}

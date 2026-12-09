@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'coupleCode', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'coupleCode', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.coupleCode is string && data.coupleCode.size() <= 6 && data.coupleCode.matches('^[A-Z0-9]{0,6}$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAvatar(val) {
+      return val is string
+        && val.size() <= 40000
+        && (
+          val == ''
+          || (val.size() <= 500 && val.matches('^https?://.*'))
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidCouple(data) {
+      return data.keys().hasAll([
+          'joinCode', 'title', 'partner1Id', 'partner1Name', 'partner1Avatar',
+          'partner2Id', 'partner2Name', 'partner2Avatar', 'anniversaryDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'joinCode', 'title', 'partner1Id', 'partner1Name', 'partner1Avatar',
+          'partner2Id', 'partner2Name', 'partner2Avatar', 'anniversaryDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidJoinCode(data.joinCode)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && isValidId(data.partner1Id)
+        && data.partner1Name is string && data.partner1Name.size() >= 1 && data.partner1Name.size() <= 60
+        && isValidAvatar(data.partner1Avatar)
+        && (data.partner2Id == null || isValidId(data.partner2Id))
+        && (data.partner2Name == null || (data.partner2Name is string && data.partner2Name.size() >= 1 && data.partner2Name.size() <= 60))
+        && isValidAvatar(data.partner2Avatar)
+        && data.anniversaryDate is string && data.anniversaryDate.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLovedBy(arr) {
+      return arr is list
+        && arr.size() <= 2
+        && (arr.size() == 0 || (arr[0] is string && isValidId(arr[0])))
+        && (arr.size() < 2 || (arr[1] is string && isValidId(arr[1])));
+    }
+
+    function isValidWish(data) {
+      return data.keys().hasAll([
+          'coupleId', 'title', 'note', 'category', 'priority', 'priceEstimate',
+          'link', 'imageKey', 'customImageUrl', 'status', 'createdBy', 'createdByName',
+          'reservedBy', 'reservedByName', 'isSecretSurprise', 'lovedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'coupleId', 'title', 'note', 'category', 'priority', 'priceEstimate',
+          'link', 'imageKey', 'customImageUrl', 'status', 'createdBy', 'createdByName',
+          'reservedBy', 'reservedByName', 'isSecretSurprise', 'lovedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidJoinCode(data.coupleId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.note is string && data.note.size() <= 500
+        && data.category in ['gift', 'date', 'travel', 'home', 'dream']
+        && data.priority in ['gentle', 'soon', 'dream']
+        && (data.priceEstimate is int || data.priceEstimate is float)
+        && data.priceEstimate >= 0 && data.priceEstimate <= 1000000000
+        && data.link is string && data.link.size() <= 300
+        && data.imageKey in ['none', 'custom', 'morning', 'picnic', 'coastal', 'ceramic']
+        && data.customImageUrl is string && data.customImageUrl.size() <= 500 && (data.customImageUrl == '' || data.customImageUrl.matches('^https?://.*'))
+        && data.status in ['open', 'reserved', 'fulfilled']
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 60
+        && (data.reservedBy == null || isValidId(data.reservedBy))
+        && (data.reservedByName == null || (data.reservedByName is string && data.reservedByName.size() >= 1 && data.reservedByName.size() <= 60))
+        && data.isSecretSurprise is bool
+        && isValidLovedBy(data.lovedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isCoupleMemberDoc(coupleData) {
+      return isSignedIn() && (
+        coupleData.partner1Id == request.auth.uid ||
+        coupleData.partner2Id == request.auth.uid
+      );
+    }
+
+    function isMemberOfCouple(coupleId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/couples/$(coupleId))
+        && isCoupleMemberDoc(get(/databases/$(database)/documents/couples/$(coupleId)).data);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'coupleCode', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- /couples/{coupleId} ---
+    match /couples/{coupleId} {
+      allow get: if isSignedIn()
+        && isValidJoinCode(coupleId)
+        && (
+          resource == null ||
+          isCoupleMemberDoc(existing()) ||
+          (existing().partner2Id == null && isVerified())
+        );
+
+      allow list: if isSignedIn() && (
+        existing().partner1Id == request.auth.uid ||
+        existing().partner2Id == request.auth.uid
+      );
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidJoinCode(coupleId)
+        && isValidCouple(incoming())
+        && incoming().joinCode == coupleId
+        && incoming().partner1Id == request.auth.uid
+        && incoming().partner1Avatar == ''
+        && incoming().partner2Id == null
+        && incoming().partner2Name == null
+        && incoming().partner2Avatar == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidJoinCode(coupleId)
+        && isValidCouple(incoming())
+        && incoming().joinCode == existing().joinCode
+        && incoming().partner1Id == existing().partner1Id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Partner 2 joins via Join Code
+          (
+            existing().partner2Id == null
+            && existing().partner1Id != request.auth.uid
+            && incoming().partner2Id == request.auth.uid
+            && incoming().partner2Name != null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partner2Id', 'partner2Name', 'updatedAt'])
+          )
+          ||
+          // Action: Couple member updates space title, anniversary, partner display names, or avatars
+          (
+            isCoupleMemberDoc(existing())
+            && incoming().partner2Id == existing().partner2Id
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'anniversaryDate', 'partner1Name', 'partner2Name', 'partner1Avatar', 'partner2Avatar', 'updatedAt'])
+          )
+          ||
+          // Action: Partner 2 leaves couple space
+          (
+            existing().partner2Id == request.auth.uid
+            && incoming().partner2Id == null
+            && incoming().partner2Name == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partner2Id', 'partner2Name', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidJoinCode(coupleId)
+        && existing().partner1Id == request.auth.uid
+        && existing().partner2Id == null;
+
+      // --- /couples/{coupleId}/wishes/{wishId} ---
+      match /wishes/{wishId} {
+        allow get: if isSignedIn()
+          && isValidJoinCode(coupleId)
+          && isValidId(wishId)
+          && isMemberOfCouple(coupleId);
+
+        allow list: if isSignedIn()
+          && isValidJoinCode(coupleId)
+          && isMemberOfCouple(coupleId);
+
+        allow create: if isSignedIn()
+          && isVerified()
+          && isValidJoinCode(coupleId)
+          && isValidId(wishId)
+          && isValidWish(incoming())
+          && incoming().coupleId == coupleId
+          && incoming().createdBy == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().reservedBy == null
+          && incoming().reservedByName == null
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMemberOfCouple(coupleId);
+
+        allow update: if isSignedIn()
+          && isVerified()
+          && isValidJoinCode(coupleId)
+          && isValidId(wishId)
+          && isValidWish(incoming())
+          && existing().status != 'fulfilled'
+          && incoming().coupleId == existing().coupleId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdByName == existing().createdByName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isMemberOfCouple(coupleId)
+          && (
+            // Action: Edit wish details
+            (
+              incoming().status == existing().status
+              && incoming().reservedBy == existing().reservedBy
+              && incoming().reservedByName == existing().reservedByName
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'note', 'category', 'priority', 'priceEstimate', 'link', 'imageKey', 'customImageUrl', 'updatedAt'
+              ])
+            )
+            ||
+            // Action: Reserve wish for partner
+            (
+              existing().status == 'open'
+              && incoming().status == 'reserved'
+              && incoming().reservedBy == request.auth.uid
+              && incoming().reservedByName != null
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'reservedBy', 'reservedByName', 'isSecretSurprise', 'updatedAt'
+              ])
+            )
+            ||
+            // Action: Release reservation back to open
+            (
+              existing().status == 'reserved'
+              && existing().reservedBy == request.auth.uid
+              && incoming().status == 'open'
+              && incoming().reservedBy == null
+              && incoming().reservedByName == null
+              && incoming().isSecretSurprise == false
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'reservedBy', 'reservedByName', 'isSecretSurprise', 'updatedAt'
+              ])
+            )
+            ||
+            // Action: Mark wish as fulfilled (terminal state)
+            (
+              incoming().status == 'fulfilled'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'reservedBy', 'reservedByName', 'isSecretSurprise', 'updatedAt'
+              ])
+            )
+            ||
+            // Action: Toggle heart reaction
+            (
+              incoming().status == existing().status
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lovedBy', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn()
+          && isVerified()
+          && isValidJoinCode(coupleId)
+          && isValidId(wishId)
+          && isMemberOfCouple(coupleId);
+      }
+    }
+  }
+}
