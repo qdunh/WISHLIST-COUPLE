@@ -1,20 +1,24 @@
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
-import type { CoupleSpace } from '../types/wishlist';
+import { Share2, X } from 'lucide-react';
+import type { CoupleSpace, StorageMode } from '../types/wishlist';
 
 interface CoupleSettingsModalProps {
   couple: CoupleSpace;
+  storageMode: StorageMode;
   isBusy: boolean;
   onClose: () => void;
   onSave: (patch: { title: string; anniversaryDate: string }) => Promise<void>;
+  onOpenShareModal: () => void;
   onSwitchOrLeave: () => void;
 }
 
 export function CoupleSettingsModal({
   couple,
+  storageMode,
   isBusy,
   onClose,
   onSave,
+  onOpenShareModal,
   onSwitchOrLeave,
 }: CoupleSettingsModalProps) {
   const [title, setTitle] = useState(couple.title);
@@ -39,12 +43,20 @@ export function CoupleSettingsModal({
     >
       <div className="bg-white border border-[#F2DCE2] rounded-2xl w-full max-w-md p-6 sm:p-7 shadow-[0_24px_60px_-20px_rgba(43,30,35,0.28)]">
         <div className="flex items-center justify-between gap-4 mb-5">
-          <h2
-            id="settings-modal-title"
-            className="font-display text-2xl font-medium text-[#2B1E23]"
-          >
-            Cài đặt không gian đôi
-          </h2>
+          <div>
+            <h2
+              id="settings-modal-title"
+              className="font-display text-2xl font-medium text-[#2B1E23]"
+            >
+              Phòng &amp; Cặp đôi
+            </h2>
+            <p className="text-xs text-[#7C636B] mt-0.5">
+              {storageMode === 'cloud'
+                ? 'Đồng bộ đám mây'
+                : 'Lưu trên trình duyệt'}
+              {' · '}Mã phòng: {couple.joinCode}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -52,6 +64,25 @@ export function CoupleSettingsModal({
             className="p-2 text-[#6B545C] hover:text-[#2B1E23] rounded-lg hover:bg-[#FDF5F7] transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mb-5 p-3.5 rounded-xl bg-[#FDF5F7] border border-[#F2DCE2] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#2B1E23]">
+              Mời người thương hoặc đổi mã ghép đôi
+            </p>
+            <p className="text-xs text-[#7C636B] truncate">
+              Gửi liên kết mời cho mã {couple.joinCode}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenShareModal}
+            className="px-3 py-1.5 text-xs font-medium text-white bg-[#B04462] hover:bg-[#993652] rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Mời / Nhập mã</span>
           </button>
         </div>
 

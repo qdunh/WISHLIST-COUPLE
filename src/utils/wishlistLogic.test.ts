@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canJoinCoupleSpace,
+  computeDaysTogether,
   computeWishlistStats,
   createSeedDemoData,
   filterAndSortWishes,
@@ -125,6 +126,8 @@ test('filterAndSortWishes and computeWishlistStats accurately categorize and sor
   assert.equal(stats.openCount, 2);
   assert.equal(stats.reservedCount, 1);
   assert.equal(stats.fulfilledCount, 1);
+  assert.equal(stats.highPriorityPendingCount, 1);
+  assert.equal(stats.fulfilledPercent, 25);
   assert.equal(stats.totalEstimate, 6660000);
   assert.equal(stats.fulfilledEstimate, 890000);
 
@@ -143,6 +146,15 @@ test('filterAndSortWishes and computeWishlistStats accurately categorize and sor
   );
   assert.equal(sorted[0].status, 'open');
   assert.equal(sorted[sorted.length - 1].status, 'fulfilled');
+});
+
+test('computeDaysTogether counts days accurately and rejects invalid or future dates', () => {
+  const refNow = new Date(2026, 11, 9); // 2026-12-09
+  assert.equal(computeDaysTogether('2026-12-09', refNow), 1);
+  assert.equal(computeDaysTogether('2026-12-01', refNow), 9);
+  assert.equal(computeDaysTogether('2026-12-15', refNow), null);
+  assert.equal(computeDaysTogether('', refNow), null);
+  assert.equal(computeDaysTogether('2024-02-31', refNow), null);
 });
 
 test('formatVnd formats currency cleanly', () => {

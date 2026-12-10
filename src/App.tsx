@@ -10,7 +10,6 @@ import { TopBar } from './components/TopBar';
 import { WelcomePairing } from './components/WelcomePairing';
 import { WishCard } from './components/WishCard';
 import { WishFormModal } from './components/WishFormModal';
-import { WishlistStatsStrip } from './components/WishlistStatsStrip';
 import { auth, googleProvider } from './firebase';
 import {
   addWishCloud,
@@ -588,13 +587,11 @@ function WishlistWorkspace() {
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8 sm:py-10 space-y-8">
           <CoupleHeaderBanner
             couple={couple}
-            storageMode={storageMode}
+            stats={stats}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenShareModal={() => setJoinShareModalOpen(true)}
             onEditAvatar={(role) => setAvatarEditRole(role)}
           />
-
-          <WishlistStatsStrip stats={stats} />
 
           <section aria-label="Bộ lọc điều ước" className="space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -808,9 +805,14 @@ function WishlistWorkspace() {
       {settingsModalOpen && couple && (
         <CoupleSettingsModal
           couple={couple}
+          storageMode={storageMode}
           isBusy={isBusy}
           onClose={() => setSettingsModalOpen(false)}
           onSave={handleSaveCoupleSettings}
+          onOpenShareModal={() => {
+            setSettingsModalOpen(false);
+            setJoinShareModalOpen(true);
+          }}
           onSwitchOrLeave={handleSwitchOrLeaveSpace}
         />
       )}

@@ -325,6 +325,7 @@ export function computeWishlistStats(wishes: WishItem[]): WishlistStats {
   let openCount = 0;
   let reservedCount = 0;
   let fulfilledCount = 0;
+  let highPriorityPendingCount = 0;
   let totalEstimate = 0;
   let fulfilledEstimate = 0;
 
@@ -332,22 +333,59 @@ export function computeWishlistStats(wishes: WishItem[]): WishlistStats {
     totalEstimate += wish.priceEstimate || 0;
     if (wish.status === 'open') {
       openCount += 1;
+      if (wish.priority === 'soon') {
+        highPriorityPendingCount += 1;
+      }
     } else if (wish.status === 'reserved') {
       reservedCount += 1;
+      if (wish.priority === 'soon') {
+        highPriorityPendingCount += 1;
+      }
     } else if (wish.status === 'fulfilled') {
       fulfilledCount += 1;
       fulfilledEstimate += wish.priceEstimate || 0;
     }
   }
 
+  const total = wishes.length;
+  const fulfilledPercent = total > 0 ? Math.round((fulfilledCount / total) * 100) : 0;
+
   return {
-    total: wishes.length,
+    total,
     openCount,
     reservedCount,
     fulfilledCount,
+    highPriorityPendingCount,
+    fulfilledPercent,
     totalEstimate,
     fulfilledEstimate,
   };
+}
+
+export function computeDaysTogether(
+  anniversaryDate: string,
+  now: Date = new Date()
+): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(anniversaryDate.trim());
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const startUtc = Date.UTC(year, month - 1, day);
+  const startCheck = new Date(startUtc);
+  if (
+    startCheck.getUTCFullYear() !== year ||
+    startCheck.getUTCMonth() !== month - 1 ||
+    startCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((todayUtc - startUtc) / 86_400_000);
+  if (diffDays < 0) return null;
+  return diffDays + 1;
 }
 
 export function formatVnd(amount: number): string {

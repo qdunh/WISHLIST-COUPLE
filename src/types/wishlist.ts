@@ -52,6 +52,8 @@ export interface WishlistStats {
   openCount: number;
   reservedCount: number;
   fulfilledCount: number;
+  highPriorityPendingCount: number;
+  fulfilledPercent: number;
   totalEstimate: number;
   fulfilledEstimate: number;
 }
