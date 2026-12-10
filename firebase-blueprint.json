@@ -140,8 +140,7 @@
         },
         "customImageUrl": {
           "type": "string",
-          "maxLength": 500,
-          "pattern": "^$|^https?://.*"
+          "maxLength": 80000
         },
         "status": {
           "type": "string",

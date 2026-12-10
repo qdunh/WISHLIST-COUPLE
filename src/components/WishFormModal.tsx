@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from 'react';
-import { Image as ImageIcon, Loader2, X } from 'lucide-react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type {
   WishCategory,
   WishImageKey,
@@ -7,11 +14,14 @@ import type {
   WishPriority,
 } from '../types/wishlist';
 import {
+  normalizeWishImageInput,
+  resizeImageFileToWishDataUrl,
+} from '../utils/wishImage';
+import {
   CATEGORY_LABELS,
   getWishDisplayImage,
   PRIORITY_LABELS,
   validateWishInput,
-  WISH_IMAGE_OPTIONS,
 } from '../utils/wishlistLogic';
 
 interface WishFormModalProps {
@@ -56,21 +66,86 @@ export function WishFormModal({
   const [customImageUrl, setCustomImageUrl] = useState(
     editingWish?.customImageUrl ?? ''
   );
+  const [driveUrlInput, setDriveUrlInput] = useState(() => {
+    const raw = editingWish?.customImageUrl ?? '';
+    return raw.startsWith('data:image/') ? '' : raw;
+  });
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
-  const [extractNotice, setExtractNotice] = useState<string | null>(null);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isUploadedDataUrl =
+    imageKey === 'custom' && customImageUrl.startsWith('data:image/');
+  const driveInfo = normalizeWishImageInput(driveUrlInput);
   const previewSrc = getWishDisplayImage(imageKey, customImageUrl);
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setError(null);
+    setImageNotice(null);
+    setPreviewError(false);
+    setIsProcessingImage(true);
+    try {
+      const dataUrl = await resizeImageFileToWishDataUrl(file);
+      setCustomImageUrl(dataUrl);
+      setDriveUrlInput('');
+      setImageKey('custom');
+      setImageNotice('Đã tải và tối ưu ảnh minh họa từ máy.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Không thể xử lý tệp ảnh đã chọn.'
+      );
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
+
+  const handleImageLinkChange = (rawValue: string) => {
+    setDriveUrlInput(rawValue);
+    setPreviewError(false);
+    setError(null);
+
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      setCustomImageUrl('');
+      setImageKey('none');
+      setImageNotice(null);
+      return;
+    }
+
+    const normalized = normalizeWishImageInput(trimmed);
+    setCustomImageUrl(normalized.url);
+    setImageKey('custom');
+    setImageNotice(
+      normalized.isGoogleDrive
+        ? 'Đã nhận diện link Google Drive. Hãy đảm bảo tệp bật quyền "Bất kỳ ai có đường liên kết".'
+        : null
+    );
+  };
+
+  const handleClearImage = () => {
+    setCustomImageUrl('');
+    setDriveUrlInput('');
+    setImageKey('none');
+    setImageNotice(null);
+    setPreviewError(false);
+  };
 
   const handleExtractFromLink = async () => {
     const cleanLink = link.trim();
     setError(null);
-    setExtractNotice(null);
+    setImageNotice(null);
     setPreviewError(false);
 
     if (!cleanLink || !/^https?:\/\//i.test(cleanLink)) {
-      setError('Vui lòng nhập đường dẫn sản phẩm bắt đầu bằng http:// hoặc https:// trước khi lấy ảnh.');
+      setError(
+        'Vui lòng nhập đường dẫn sản phẩm bắt đầu bằng http:// hoặc https:// trước khi lấy ảnh.'
+      );
       return;
     }
 
@@ -88,10 +163,9 @@ export function WishFormModal({
       };
 
       if (!resp.ok || !data.imageUrl) {
-        setImageKey('custom');
-        setExtractNotice(
+        setImageNotice(
           data.error ||
-            'Không thể tự lấy ảnh từ trang này. Bạn có thể dán trực tiếp link ảnh (URL) bên dưới.'
+            'Không thể tự lấy ảnh từ trang này. Bạn có thể tự tải ảnh hoặc dán link Google Drive ở trên.'
         );
         if (!title.trim() && data.title) {
           setTitle(data.title);
@@ -100,16 +174,16 @@ export function WishFormModal({
       }
 
       setCustomImageUrl(data.imageUrl);
+      setDriveUrlInput(data.imageUrl);
       setImageKey('custom');
       setPreviewError(false);
       if (!title.trim() && data.title) {
         setTitle(data.title);
       }
-      setExtractNotice('Đã lấy ảnh minh họa từ đường link sản phẩm.');
+      setImageNotice('Đã lấy ảnh minh họa từ đường link sản phẩm.');
     } catch {
-      setImageKey('custom');
-      setExtractNotice(
-        'Không thể kết nối tới đường dẫn này. Bạn có thể dán trực tiếp link ảnh (URL) bên dưới.'
+      setImageNotice(
+        'Không thể kết nối tới đường dẫn này. Bạn có thể tự tải ảnh hoặc dán link Google Drive ở trên.'
       );
     } finally {
       setIsExtracting(false);
@@ -242,51 +316,120 @@ export function WishFormModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+          <div>
+            <label
+              htmlFor="wish-price-input"
+              className="block text-sm font-medium text-[#2B1E23] mb-1.5"
+            >
+              Ngân sách dự kiến (VNĐ)
+            </label>
+            <input
+              id="wish-price-input"
+              type="number"
+              min={0}
+              step={10000}
+              value={priceStr}
+              onChange={(e) => setPriceStr(e.target.value)}
+              placeholder="Ví dụ: 500000"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FFFCFC] border border-[#EBD1D9] rounded-xl text-[#2B1E23] placeholder:text-[#A38A92] focus:outline-none focus:border-[#B04462] focus:ring-2 focus:ring-[#FADCE4] tabular-nums"
+            />
+          </div>
+
+          <div className="bg-[#FDF5F7]/75 border border-[#F2DCE2] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
               <label
-                htmlFor="wish-price-input"
-                className="block text-sm font-medium text-[#2B1E23] mb-1.5"
+                htmlFor="wish-custom-image-input"
+                className="text-sm font-medium text-[#2B1E23]"
               >
-                Ngân sách dự kiến (VNĐ)
+                Ảnh minh họa (tuỳ chọn)
               </label>
-              <input
-                id="wish-price-input"
-                type="number"
-                min={0}
-                step={10000}
-                value={priceStr}
-                onChange={(e) => setPriceStr(e.target.value)}
-                placeholder="Ví dụ: 500000"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FFFCFC] border border-[#EBD1D9] rounded-xl text-[#2B1E23] placeholder:text-[#A38A92] focus:outline-none focus:border-[#B04462] focus:ring-2 focus:ring-[#FADCE4] tabular-nums"
-              />
+
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#B04462] hover:bg-[#993652] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0">
+                  {isProcessingImage ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isProcessingImage ? 'Đang xử lý...' : 'Tải ảnh lên'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleFileChange}
+                    disabled={isProcessingImage || isBusy}
+                    aria-label="Tải ảnh minh họa từ máy"
+                    className="sr-only"
+                  />
+                </label>
+
+                {(previewSrc || imageKey !== 'none') && (
+                  <button
+                    type="button"
+                    onClick={handleClearImage}
+                    aria-label="Gỡ ảnh minh họa"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#6B545C] hover:text-[#992C48] bg-white border border-[#EBD1D9] rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Gỡ ảnh</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="wish-image-select"
-                className="block text-sm font-medium text-[#2B1E23] mb-1.5"
-              >
-                Ảnh minh họa
-              </label>
-              <select
-                id="wish-image-select"
-                value={imageKey}
-                onChange={(e) => {
-                  const nextKey = e.target.value as WishImageKey;
-                  setImageKey(nextKey);
-                  setPreviewError(false);
-                  setExtractNotice(null);
-                }}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FFFCFC] border border-[#EBD1D9] rounded-xl text-[#2B1E23] focus:outline-none focus:border-[#B04462] focus:ring-2 focus:ring-[#FADCE4]"
-              >
-                {WISH_IMAGE_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isUploadedDataUrl ? (
+              <div className="px-3.5 py-2.5 text-xs bg-white border border-[#EBD1D9] rounded-lg text-[#2B1E23] flex items-center justify-between gap-2">
+                <span>Đã tải ảnh từ thiết bị lên</span>
+                <button
+                  type="button"
+                  onClick={handleClearImage}
+                  className="text-[#B04462] hover:underline font-medium shrink-0"
+                >
+                  Đổi sang link Drive
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <Link2
+                  className="w-3.5 h-3.5 text-[#8C6D77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="wish-custom-image-input"
+                  type="url"
+                  value={driveUrlInput}
+                  onChange={(e) => handleImageLinkChange(e.target.value)}
+                  placeholder="Dán link Google Drive hoặc link ảnh (https://...)"
+                  maxLength={500}
+                  className="w-full pl-9 pr-3 py-2.5 text-xs bg-white border border-[#EBD1D9] rounded-lg text-[#2B1E23] placeholder:text-[#A38A92] focus:outline-none focus:border-[#B04462] focus:ring-2 focus:ring-[#FADCE4]"
+                />
+              </div>
+            )}
+
+            {imageNotice && (
+              <p className="text-xs text-[#6B545C] leading-relaxed">
+                {imageNotice}
+              </p>
+            )}
+
+            {previewSrc && !previewError && (
+              <div className="aspect-[16/9] w-full rounded-lg overflow-hidden border border-[#F2DCE2] bg-white">
+                <img
+                  src={previewSrc}
+                  alt="Xem trước ảnh minh họa"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPreviewError(true)}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {previewSrc && previewError && (
+              <p className="text-xs text-[#992C48]">
+                {driveInfo.isGoogleDrive
+                  ? 'Không tải được ảnh từ Google Drive. Hãy kiểm tra tệp đã bật quyền "Bất kỳ ai có đường liên kết" chưa nhé.'
+                  : 'Không tải được ảnh xem trước từ đường dẫn này. Hãy thử đường dẫn khác hoặc tải ảnh từ máy.'}
+              </p>
+            )}
           </div>
 
           <div>
@@ -327,50 +470,6 @@ export function WishFormModal({
             </div>
           </div>
 
-          {imageKey === 'custom' && (
-            <div className="bg-[#FDF5F7] border border-[#F2DCE2] rounded-xl p-3.5 space-y-2.5">
-              <label
-                htmlFor="wish-custom-image-input"
-                className="block text-xs font-medium text-[#2B1E23]"
-              >
-                Đường dẫn ảnh minh họa (URL)
-              </label>
-              <input
-                id="wish-custom-image-input"
-                type="url"
-                value={customImageUrl}
-                onChange={(e) => {
-                  setCustomImageUrl(e.target.value);
-                  setPreviewError(false);
-                }}
-                placeholder="https://... (tự động điền khi lấy từ link sản phẩm)"
-                maxLength={500}
-                className="w-full px-3 py-2 text-xs bg-white border border-[#EBD1D9] rounded-lg text-[#2B1E23] placeholder:text-[#A38A92] focus:outline-none focus:border-[#B04462] focus:ring-2 focus:ring-[#FADCE4]"
-              />
-              {extractNotice && (
-                <p className="text-xs text-[#6B545C] leading-relaxed">
-                  {extractNotice}
-                </p>
-              )}
-              {previewSrc && !previewError && (
-                <div className="aspect-[16/9] w-full rounded-lg overflow-hidden border border-[#F2DCE2] bg-white">
-                  <img
-                    src={previewSrc}
-                    alt="Xem trước ảnh minh họa"
-                    referrerPolicy="no-referrer"
-                    onError={() => setPreviewError(true)}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-              {previewSrc && previewError && (
-                <p className="text-xs text-[#992C48]">
-                  Không tải được ảnh xem trước từ đường dẫn này. Hãy thử đường dẫn ảnh khác.
-                </p>
-              )}
-            </div>
-          )}
-
           <div>
             <label
               htmlFor="wish-note-input"
@@ -399,7 +498,7 @@ export function WishFormModal({
             </button>
             <button
               type="submit"
-              disabled={isBusy}
+              disabled={isBusy || isProcessingImage}
               className="px-5 py-2.5 text-sm font-medium text-white bg-[#B04462] hover:bg-[#993652] disabled:opacity-60 rounded-xl transition-colors"
             >
               {isBusy

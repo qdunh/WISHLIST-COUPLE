@@ -106,6 +106,21 @@ test('validateWishInput and sanitizeWishPayload enforce schema bounds and URL ch
   assert.equal(sanitized.priceEstimate, 450000);
   assert.equal(sanitized.customImageUrl, 'https://cdn.example.com/sweater.jpg');
 
+  const driveSanitized = sanitizeWishPayload({
+    title: 'Váy linen',
+    note: '',
+    category: 'gift',
+    priority: 'soon',
+    priceEstimate: 450000,
+    link: '',
+    imageKey: 'custom',
+    customImageUrl: 'https://drive.google.com/file/d/1AbC_dEfG23456789/view?usp=sharing',
+  });
+  assert.equal(
+    driveSanitized.customImageUrl,
+    'https://drive.google.com/thumbnail?id=1AbC_dEfG23456789&sz=w1200'
+  );
+
   const clearedCustom = sanitizeWishPayload({
     title: 'Áo len',
     note: '',

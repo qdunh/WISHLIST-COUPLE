@@ -7,6 +7,11 @@ import type {
   WishPriority,
   WishlistStats,
 } from '../types/wishlist';
+import {
+  isValidWishImageSrc,
+  normalizeWishImageInput,
+  WISH_CUSTOM_IMAGE_MAX_LENGTH,
+} from './wishImage';
 
 export const JOIN_CODE_LENGTH = 6;
 export const JOIN_CODE_REGEX = /^[A-Z0-9]{6}$/;
@@ -17,7 +22,7 @@ export const PARTNER_NAME_MAX_LENGTH = 60;
 export const WISH_TITLE_MAX_LENGTH = 120;
 export const WISH_NOTE_MAX_LENGTH = 500;
 export const WISH_LINK_MAX_LENGTH = 300;
-export const WISH_CUSTOM_IMAGE_URL_MAX_LENGTH = 500;
+export const WISH_CUSTOM_IMAGE_URL_MAX_LENGTH = WISH_CUSTOM_IMAGE_MAX_LENGTH;
 export const WISH_PRICE_MAX = 1_000_000_000;
 
 export const CATEGORY_LABELS: Record<WishCategory, string> = {
@@ -73,8 +78,8 @@ export function getWishDisplayImage(
   customImageUrl?: string
 ): string | null {
   if (key === 'custom') {
-    const clean = (customImageUrl ?? '').trim();
-    return /^https?:\/\//i.test(clean) ? clean : null;
+    const normalized = normalizeWishImageInput(customImageUrl ?? '').url;
+    return normalized && isValidWishImageSrc(normalized) ? normalized : null;
   }
   return getWishImageSrc(key);
 }
@@ -233,19 +238,19 @@ export function validateWishInput(input: {
   if (customImageUrl.length > WISH_CUSTOM_IMAGE_URL_MAX_LENGTH) {
     return {
       valid: false,
-      error: `Đường dẫn ảnh tối đa ${WISH_CUSTOM_IMAGE_URL_MAX_LENGTH} ký tự.`,
+      error: 'Ảnh minh họa vượt quá kích thước cho phép.',
     };
   }
-  if (customImageUrl && !/^https?:\/\//i.test(customImageUrl)) {
+  if (customImageUrl && !isValidWishImageSrc(customImageUrl)) {
     return {
       valid: false,
-      error: 'Đường dẫn ảnh cần bắt đầu bằng http:// hoặc https://.',
+      error: 'Đường dẫn ảnh hoặc tệp ảnh minh họa chưa hợp lệ (hỗ trợ link https://, Google Drive hoặc tải ảnh JPG/PNG/WebP).',
     };
   }
   if (input.imageKey === 'custom' && !customImageUrl) {
     return {
       valid: false,
-      error: 'Vui lòng lấy ảnh từ đường link sản phẩm hoặc dán URL ảnh.',
+      error: 'Vui lòng tải ảnh lên hoặc dán đường dẫn Google Drive / ảnh minh họa.',
     };
   }
   return { valid: true };
@@ -264,10 +269,11 @@ export function sanitizeWishPayload(input: {
   const safePrice = Number.isFinite(input.priceEstimate)
     ? Math.max(0, Math.min(WISH_PRICE_MAX, Math.round(input.priceEstimate)))
     : 0;
-  const cleanCustomImage =
+  const rawCustom =
     input.imageKey === 'custom'
-      ? (input.customImageUrl ?? '').trim().slice(0, WISH_CUSTOM_IMAGE_URL_MAX_LENGTH)
+      ? normalizeWishImageInput(input.customImageUrl ?? '').url
       : '';
+  const cleanCustomImage = isValidWishImageSrc(rawCustom) ? rawCustom : '';
 
   return {
     title: input.title.trim().slice(0, WISH_TITLE_MAX_LENGTH),
